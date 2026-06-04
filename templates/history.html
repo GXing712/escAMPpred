@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}历史记录 · escAMPpred{% endblock %}
+
+{% block content %}
+<div id="app">
+
+  <div class="mb-6">
+    <h2 class="text-xl font-bold text-slate-800">历史记录</h2>
+    <p class="text-sm text-slate-400 mt-1">查看你提交过的所有预测任务</p>
+  </div>
+
+  <!-- 加载中 -->
+  <div v-if="loading" class="flex justify-center py-20">
+    <svg class="animate-spin w-8 h-8 text-indigo-400" fill="none" viewBox="0 0 24 24">
+      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+    </svg>
+  </div>
+
+  <!-- 空状态 -->
+  <div v-else-if="tasks.length === 0"
+       class="bg-white rounded-2xl border border-slate-200 flex flex-col
+              items-center justify-center py-24 text-slate-300 gap-3">
+    <svg class="w-14 h-14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0
+               00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+    </svg>
+    <p class="text-sm">还没有历史记录</p>
+    <a href="/" class="text-sm text-indigo-500 hover:underline">去提交第一条序列 →</a>
+  </div>
+
+  <!-- 任务列表 -->
+  <div v-else class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs uppercase tracking-wide">
+          <th class="px-5 py-3 text-left">提交时间</th>
+          <th class="px-5 py-3 text-left">序列数</th>
+          <th class="px-5 py-3 text-left">状态</th>
+          <th class="px-5 py-3 text-left">耗时</th>
+          <th class="px-5 py-3 text-right">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="task in tasks" :key="task.task_id"
+            class="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+
+          <td class="px-5 py-3 text-slate-500 whitespace-nowrap">[[ task.created_at ]]</td>
+          <td class="px-5 py-3 font-medium">[[ task.seq_count ]]</td>
+
+          <!-- 状态徽章 -->
+          <td class="px-5 py-3">
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold"
+                  :class="{
+                    'bg-green-100 text-green-700' : task.status === 'done',
+                    'bg-amber-100 text-amber-600' : task.status === 'running',
+                    'bg-slate-100 text-slate-500' : task.status === 'pending',
+                    'bg-red-100   text-red-600'   : task.status === 'failed',
+                  }">
+              [[ statusLabel(task.status) ]]
+            </span>
+          </td>
+
+          <td class="px-5 py-3 text-slate-400">
+            [[ task.elapsed_s != null ? task.elapsed_s + 's' : '—' ]]
+          </td>
+
+          <td class="px-5 py-3 text-right space-x-3">
+            <button @click="openDetail(task)"
+                    class="text-indigo-500 hover:text-indigo-700 transition text-xs">
+              查看
+            </button>
+            <a v-if="task.status === 'done'"
+               :href="`/api/export/${task.task_id}`"
+               class="text-slate-400 hover:text-indigo-500 transition text-xs">
+              导出
+            </a>
+          </td>
+
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- 分页 -->
+    <div class="flex items-center justify-between px-5 py-3 border-t border-slate-100">
+      <span class="text-xs text-slate-400">共 [[ total ]] 条记录</span>
+      <div class="flex gap-2">
+        <button @click="changePage(page - 1)" :disabled="page <= 1"
+                class="px-3 py-1 rounded text-xs border border-slate-200 text-slate-500
+                       disabled:opacity-40 hover:bg-slate-50 transition">
+          上一页
+        </button>
+        <span class="px-3 py-1 text-xs text-slate-500">[[ page ]] / [[ totalPages ]]</span>
+        <button @click="changePage(page + 1)" :disabled="page >= totalPages"
+                class="px-3 py-1 rounded text-xs border border-slate-200 text-slate-500
+                       disabled:opacity-40 hover:bg-slate-50 transition">
+          下一页
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══ 详情弹窗 ══════════════════════════════════════ -->
+  <transition name="fade">
+    <div v-if="detailTask"
+         class="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4"
+         @click.self="detailTask = null">
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+
+        <!-- 弹窗头部 -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+          <div>
+            <h3 class="font-semibold text-slate-800">任务详情</h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              [[ detailTask.created_at ]] · [[ detailTask.seq_count ]] 条序列
+            </p>
+          </div>
+          <button @click="detailTask = null"
+                  class="text-slate-400 hover:text-slate-600 transition text-xl leading-none">
+            ×
+          </button>
+        </div>
+
+        <!-- 结果列表 -->
+        <div class="overflow-y-auto px-6 py-4 space-y-2 flex-1">
+          <div v-if="detailTask.result.length === 0"
+               class="text-center text-slate-400 text-sm py-8">
+            [[ detailTask.status === 'failed' ? ('失败：' + detailTask.error) : '暂无结果' ]]
+          </div>
+          <div v-for="(row, i) in detailTask.result" :key="i"
+               class="flex items-center gap-3 px-3 py-2 rounded-lg border text-sm"
+               :class="row.label === 'AMP'
+                 ? 'bg-green-50 border-green-200'
+                 : 'bg-slate-50 border-slate-200'">
+            <span class="shrink-0 w-6 text-xs text-slate-300">[[ i + 1 ]]</span>
+            <span class="px-2 py-0.5 rounded text-xs font-semibold shrink-0"
+                  :class="row.label === 'AMP'
+                    ? 'bg-green-100 text-green-700'
+                    : 'bg-slate-200 text-slate-600'">
+              [[ row.label ]]
+            </span>
+            <span class="font-mono text-xs text-slate-600 flex-1 truncate" :title="row.sequence">
+              [[ row.sequence ]]
+            </span>
+            <span class="shrink-0 text-xs font-medium"
+                  :class="row.label === 'AMP' ? 'text-green-600' : 'text-slate-400'">
+              [[ (row.probability * 100).toFixed(1) ]]%
+            </span>
+          </div>
+        </div>
+
+        <!-- 弹窗底部 -->
+        <div class="px-6 py-3 border-t border-slate-100 flex justify-end">
+          <a v-if="detailTask.status === 'done'"
+             :href="`/api/export/${detailTask.task_id}`"
+             class="px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg
+                    hover:bg-indigo-700 transition">
+            导出 CSV
+          </a>
+        </div>
+
+      </div>
+    </div>
+  </transition>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { createApp, ref, onMounted } = Vue
+
+createApp({
+  delimiters: ['[[', ']]'],
+  setup() {
+    const tasks      = ref([])
+    const loading    = ref(true)
+    const page       = ref(1)
+    const total      = ref(0)
+    const totalPages = ref(1)
+    const detailTask = ref(null)
+    const perPage    = 10
+
+    function statusLabel(s) {
+      return { pending: '等待中', running: '预测中', done: '已完成', failed: '失败' }[s] ?? s
+    }
+
+    async function fetchHistory() {
+      loading.value = true
+      try {
+        const res  = await fetch(`/api/history?page=${page.value}&per_page=${perPage}`)
+        const data = await res.json()
+        if (data.ok) {
+          tasks.value      = data.tasks
+          total.value      = data.total
+          totalPages.value = data.pages
+        }
+      } finally {
+        loading.value = false
+      }
+    }
+
+    function changePage(p) {
+      if (p < 1 || p > totalPages.value) return
+      page.value = p
+      fetchHistory()
+    }
+
+    function openDetail(task) {
+      detailTask.value = task
+    }
+
+    onMounted(fetchHistory)
+
+    return { tasks, loading, page, total, totalPages, detailTask,
+             statusLabel, changePage, openDetail }
+  }
+}).mount('#app')
+</script>
+{% endblock %}

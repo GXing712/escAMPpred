@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>登录 · escAMPpred</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+    .fade-enter-active, .fade-leave-active { transition: opacity .2s; }
+    .fade-enter-from,  .fade-leave-to      { opacity: 0; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 to-slate-100 min-h-screen flex items-center justify-center">
+
+<div id="app" class="w-full max-w-md px-4">
+  <div class="bg-white rounded-2xl shadow-lg p-8">
+
+    <!-- Logo -->
+    <div class="text-center mb-8">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-indigo-100 mb-3">
+        <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0
+                   0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/>
+        </svg>
+      </div>
+      <h1 class="text-2xl font-bold text-slate-800">escAMPpred</h1>
+      <p class="text-sm text-slate-400 mt-1">抗菌肽智能预测平台</p>
+    </div>
+
+    <!-- 错误提示 -->
+    <transition name="fade">
+      <div v-if="errorMsg"
+           class="mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+        [[ errorMsg ]]
+      </div>
+    </transition>
+
+    <!-- 表单 -->
+    <div class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">用户名</label>
+        <input v-model="username" @keyup.enter="submit" type="text"
+               placeholder="请输入用户名"
+               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm
+                      focus:outline-none focus:ring-2 focus:ring-indigo-500
+                      focus:border-transparent transition"/>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">密码</label>
+        <input v-model="password" @keyup.enter="submit" type="password"
+               placeholder="请输入密码"
+               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm
+                      focus:outline-none focus:ring-2 focus:ring-indigo-500
+                      focus:border-transparent transition"/>
+      </div>
+
+      <button @click="submit" :disabled="loading"
+              class="w-full py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg
+                     hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed
+                     transition-colors flex items-center justify-center gap-2">
+        <svg v-if="loading" class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+        </svg>
+        [[ loading ? '登录中…' : '登 录' ]]
+      </button>
+    </div>
+
+    <p class="text-center text-sm text-slate-400 mt-6">
+      还没有账号？
+      <a href="/auth/register" class="text-indigo-600 hover:underline">立即注册</a>
+    </p>
+
+  </div>
+</div>
+
+<script>
+const { createApp, ref } = Vue
+createApp({
+  delimiters: ['[[', ']]'],
+  setup() {
+    const username = ref('')
+    const password = ref('')
+    const loading  = ref(false)
+    const errorMsg = ref('')
+
+    async function submit() {
+      errorMsg.value = ''
+      if (!username.value.trim() || !password.value.trim()) {
+        errorMsg.value = '请填写用户名和密码'
+        return
+      }
+      loading.value = true
+      try {
+        const res  = await fetch('/auth/login', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ username: username.value, password: password.value }),
+        })
+        const data = await res.json()
+        if (data.ok) {
+          window.location.href = data.redirect || '/'
+        } else {
+          errorMsg.value = data.message
+        }
+      } catch {
+        errorMsg.value = '网络错误，请稍后重试'
+      } finally {
+        loading.value = false
+      }
+    }
+
+    return { username, password, loading, errorMsg, submit }
+  }
+}).mount('#app')
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+# ============================================================
+# escAMPpred requirements.txt
+#
+# ⚠️  PyTorch 请单独安装，不要用 pip install -r 安装它：
+#
+#   有 GPU（CUDA 12.x）：
+#     pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+#
+#   无 GPU（CPU 版）：
+#     pip install torch torchvision torchaudio
+#
+# 安装完 PyTorch 后，再执行：
+#     pip install -r requirements.txt
+# ============================================================
+
+# ---------- 蛋白质语言模型 ----------
+fair-esm>=2.0.0
+
+# ---------- 机器学习 ----------
+scikit-learn>=1.3.0
+xgboost>=2.0.0
+optuna>=3.0.0
+
+# ---------- 数值计算 ----------
+numpy>=1.24.0
+
+# ---------- Web 框架 ----------
+flask>=3.0.0
+flask-login>=0.6.0
+flask-sqlalchemy>=3.1.0
+werkzeug>=3.0.0
+
+# ---------- 异步任务 ----------
+celery>=5.3.0
+redis>=5.0.0
+
+# ---------- 数据库 ----------
+pymysql>=1.1.0
+sqlalchemy>=2.0.0

@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% block title %}预测 · escAMPpred{% endblock %}
+
+{% block content %}
+<div id="app">
+
+  <!-- ══ 页头说明 ════════════════════════════════════════ -->
+  <div class="mb-6">
+    <h2 class="text-xl font-bold text-slate-800">抗菌肽（AMP）预测</h2>
+    <p class="text-sm text-slate-400 mt-1">
+      输入氨基酸序列或上传 FASTA 文件，系统将自动预测是否为抗菌肽。
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- ══ 左侧：输入面板 ════════════════════════════════ -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+
+      <h3 class="font-semibold text-slate-700">序列输入</h3>
+
+      <!-- 序列输入框 -->
+      <textarea
+        v-model="inputText"
+        rows="10"
+        placeholder="粘贴 FASTA 格式序列，或直接输入氨基酸序列
+
+示例：
+>seq1
+GIGKFLHSAKKFGKAFVGEIMNS
+>seq2
+ACDEFGHIKLMNPQRSTVWY"
+        class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono
+               resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400
+               placeholder:text-slate-300 transition">
+      </textarea>
+
+      <!-- 上传 FASTA 文件 -->
+      <div class="flex items-center gap-3">
+        <label class="cursor-pointer flex items-center gap-2 text-sm text-indigo-600
+                       hover:text-indigo-700 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0
+                     0L8 8m4-4v12"/>
+          </svg>
+          上传 FASTA 文件
+          <input type="file" accept=".fasta,.fa,.txt" class="hidden" @change="onFileUpload"/>
+        </label>
+        <span class="text-xs text-slate-400">最多 {{ max_batch_size }} 条序列</span>
+      </div>
+
+      <!-- 错误提示 -->
+      <transition name="fade">
+        <div v-if="submitError"
+             class="px-3 py-2 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+          [[ submitError ]]
+        </div>
+      </transition>
+
+      <!-- 提交按钮 -->
+      <button @click="submitPredict"
+              :disabled="submitting || !inputText.trim()"
+              class="w-full py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-lg
+                     hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed
+                     transition-colors flex items-center justify-center gap-2">
+        <svg v-if="submitting" class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+        </svg>
+        [[ submitting ? '提交中…' : '开始预测' ]]
+      </button>
+
+    </div>
+
+    <!-- ══ 右侧：结果面板 ════════════════════════════════ -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-slate-700">预测结果</h3>
+        <button v-if="results.length > 0"
+                @click="exportCSV"
+                class="flex items-center gap-1.5 text-xs text-slate-500
+                       hover:text-indigo-600 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0
+                     0l-4-4m4 4V4"/>
+          </svg>
+          导出 CSV
+        </button>
+      </div>
+
+      <!-- 等待 / 运行中 -->
+      <div v-if="taskStatus === 'pending' || taskStatus === 'running'"
+           class="flex flex-col items-center justify-center h-56 text-slate-400 gap-3">
+        <svg class="animate-spin w-8 h-8 text-indigo-400" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+        </svg>
+        <p class="text-sm">[[ taskStatus === 'pending' ? '等待处理…' : '预测中，请稍候…' ]]</p>
+      </div>
+
+      <!-- 失败 -->
+      <div v-else-if="taskStatus === 'failed'"
+           class="flex flex-col items-center justify-center h-56 text-red-400 gap-2">
+        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0
+                   001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+        </svg>
+        <p class="text-sm">预测失败</p>
+        <p class="text-xs text-slate-400">[[ taskError ]]</p>
+      </div>
+
+      <!-- 空状态 -->
+      <div v-else-if="results.length === 0"
+           class="flex flex-col items-center justify-center h-56 text-slate-300 gap-2">
+        <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0
+                   00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+        </svg>
+        <p class="text-sm">提交序列后结果将显示在这里</p>
+      </div>
+
+      <!-- 结果列表 -->
+      <div v-else class="space-y-2 max-h-[26rem] overflow-y-auto pr-1">
+
+        <!-- 汇总统计 -->
+        <div class="flex gap-4 text-xs text-slate-400 mb-3">
+          <span>共 [[ results.length ]] 条</span>
+          <span class="text-green-600">AMP：[[ ampCount ]]</span>
+          <span class="text-slate-500">non-AMP：[[ results.length - ampCount ]]</span>
+          <span>耗时：[[ elapsedS ]]s</span>
+        </div>
+
+        <!-- 每条结果 -->
+        <div v-for="(row, i) in results" :key="i"
+             class="flex items-start gap-3 px-3 py-2.5 rounded-lg border text-sm transition"
+             :class="row.label === 'AMP'
+               ? 'bg-green-50 border-green-200'
+               : 'bg-slate-50 border-slate-200'">
+
+          <!-- 标签徽章 -->
+          <span class="shrink-0 px-2 py-0.5 rounded text-xs font-semibold"
+                :class="row.label === 'AMP'
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-slate-200 text-slate-600'">
+            [[ row.label ]]
+          </span>
+
+          <!-- 序列（悬浮显示完整序列） -->
+          <span class="font-mono text-xs text-slate-600 truncate flex-1" :title="row.sequence">
+            [[ row.sequence ]]
+          </span>
+
+          <!-- 概率进度条 -->
+          <div class="shrink-0 w-20 text-right">
+            <div class="text-xs font-medium mb-0.5"
+                 :class="row.label === 'AMP' ? 'text-green-600' : 'text-slate-500'">
+              [[ (row.probability * 100).toFixed(1) ]]%
+            </div>
+            <div class="h-1 bg-slate-200 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all"
+                   :class="row.label === 'AMP' ? 'bg-green-400' : 'bg-slate-400'"
+                   :style="{ width: (row.probability * 100) + '%' }">
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { createApp, ref, computed } = Vue
+
+createApp({
+  delimiters: ['[[', ']]'],
+  setup() {
+    const inputText   = ref('')
+    const submitting  = ref(false)
+    const submitError = ref('')
+    const taskId      = ref(null)
+    const taskStatus  = ref('')       // '' | pending | running | done | failed
+    const taskError   = ref('')
+    const results     = ref([])
+    const elapsedS    = ref(0)
+    const maxSeqs     = {{ max_batch_size }}
+    let   pollTimer   = null
+
+    const ampCount = computed(() => results.value.filter(r => r.label === 'AMP').length)
+
+    // ── 上传 FASTA 文件 ────────────────────────────
+    function onFileUpload(e) {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = ev => { inputText.value = ev.target.result }
+      reader.readAsText(file)
+      e.target.value = ''     // 允许重复选同一文件
+    }
+
+    // ── 提交预测 ───────────────────────────────────
+    async function submitPredict() {
+      submitError.value = ''
+      results.value     = []
+      taskStatus.value  = ''
+      clearInterval(pollTimer)
+
+      submitting.value = true
+      try {
+        const res  = await fetch('/api/predict', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ input: inputText.value }),
+        })
+        const data = await res.json()
+        if (!data.ok) { submitError.value = data.message; return }
+
+        taskId.value     = data.task_id
+        taskStatus.value = 'pending'
+        startPolling()
+      } catch {
+        submitError.value = '网络错误，请稍后重试'
+      } finally {
+        submitting.value = false
+      }
+    }
+
+    // ── 轮询任务状态（每 2 秒） ────────────────────
+    function startPolling() {
+      pollTimer = setInterval(async () => {
+        try {
+          const res  = await fetch(`/api/task/${taskId.value}`)
+          const data = await res.json()
+          if (!data.ok) return
+
+          const t = data.task
+          taskStatus.value = t.status
+
+          if (t.status === 'done') {
+            clearInterval(pollTimer)
+            results.value  = t.result
+            elapsedS.value = t.elapsed_s ?? 0
+          } else if (t.status === 'failed') {
+            clearInterval(pollTimer)
+            taskError.value = t.error || '未知错误'
+          }
+        } catch { /* 网络抖动，忽略，下次继续轮询 */ }
+      }, {{ poll_interval_ms }})
+    }
+
+    // ── 导出 CSV ───────────────────────────────────
+    function exportCSV() {
+      if (!taskId.value) return
+      window.location.href = `/api/export/${taskId.value}`
+    }
+
+    return {
+      inputText, submitting, submitError,
+      taskStatus, taskError, results, elapsedS,
+      ampCount, maxSeqs,
+      onFileUpload, submitPredict, exportCSV,
+    }
+  }
+}).mount('#app')
+</script>
+{% endblock %}

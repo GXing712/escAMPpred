@@ -40,7 +40,7 @@
 
 ### 1.2 安装 MySQL
 
-从 [MySQL 官网](https://dev.mysql.com/downloads/installer/) 下载 MySQL 5.7安装包并安装。
+从 [MySQL 官网](https://dev.mysql.com/downloads/installer/) 下载 MySQL 5.7或8+安装包并安装。
 
 **安装时记住 root 密码**，后续配置会用到。
 
